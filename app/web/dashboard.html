@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>B2B Lead AI Agent</title>
+  <style>
+    :root {
+      --bg: #0b0f17; --panel: #141a24; --panel-2: #1b2430;
+      --text: #e6edf3; --muted: #8b98a9; --accent: #4f8cff;
+      --green: #2ecc71; --red: #e74c3c; --orange: #f39c12;
+      --border: #232d3b; --radius: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+
+    header { padding: 16px 32px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    header h1 { font-size: 17px; font-weight: 700; }
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+
+    .container { padding: 24px 32px; max-width: 1280px; margin: 0 auto; }
+
+    /* Metrics */
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 28px; }
+    .metric { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+    .metric .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
+    .metric .value { font-size: 32px; font-weight: 700; margin-top: 6px; }
+
+    /* Section headers */
+    .section-header { display: flex; justify-content: space-between; align-items: center; margin: 28px 0 12px; }
+    .section-header h2 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+
+    /* Cards */
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 12px; }
+    .card-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .company { font-weight: 600; font-size: 15px; }
+    .email { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .score-badge { background: var(--panel-2); border-radius: 20px; padding: 4px 14px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+    .score-high { color: var(--green); }
+    .score-mid  { color: var(--orange); }
+    .score-low  { color: var(--muted); }
+    .reason { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .mail-subject { margin-top: 12px; font-weight: 600; font-size: 14px; }
+    .mail-body { white-space: pre-wrap; color: #cdd6e0; font-size: 13px; margin-top: 6px; background: var(--panel-2); padding: 12px; border-radius: 8px; max-height: 200px; overflow-y: auto; }
+    .actions { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge { font-size: 11px; background: var(--panel-2); color: var(--muted); padding: 2px 8px; border-radius: 6px; }
+    .empty { color: var(--muted); text-align: center; padding: 24px; }
+
+    /* Buttons */
+    button, .btn { border: none; border-radius: 8px; padding: 8px 16px; font-weight: 600; cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; transition: opacity .15s; }
+    button:hover { opacity: .85; }
+    .btn-approve { background: var(--green); color: #04200e; }
+    .btn-reject  { background: transparent; color: var(--red); border: 1px solid var(--red); }
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-run     { background: var(--orange); color: #1a0f00; }
+    .btn-ghost   { background: var(--panel-2); color: var(--text); }
+    .btn-sm      { padding: 5px 12px; font-size: 12px; }
+
+    /* Campaign sidebar */
+    .layout { display: grid; grid-template-columns: 260px 1fr; gap: 24px; }
+    .sidebar { display: flex; flex-direction: column; gap: 10px; }
+    .campaign-item { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; cursor: pointer; transition: border-color .15s; }
+    .campaign-item:hover { border-color: var(--accent); }
+    .campaign-item.active { border-color: var(--accent); background: #1a2336; }
+    .campaign-item .cname { font-weight: 600; font-size: 14px; }
+    .campaign-item .cicp { color: var(--muted); font-size: 11px; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .campaign-actions { display: flex; gap: 6px; margin-top: 8px; }
+
+    /* New campaign form */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 100; align-items: center; justify-content: center; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 28px; width: 520px; max-width: 95vw; }
+    .modal h3 { font-size: 16px; margin-bottom: 18px; }
+    label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; display: block; margin-bottom: 5px; }
+    input[type=text], textarea {
+      width: 100%; background: var(--panel-2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 10px 12px; font-size: 14px;
+      font-family: inherit; resize: vertical;
+    }
+    input[type=text]:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    .form-group { margin-bottom: 14px; }
+    .modal-footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+
+    /* Table */
+    .table-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
+    th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; background: var(--panel-2); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,.02); }
+    .status { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: var(--panel-2); }
+
+    /* Toast */
+    #toast { position: fixed; bottom: 24px; right: 24px; background: var(--accent); color: white; padding: 12px 20px; border-radius: 10px; font-size: 14px; font-weight: 600; transform: translateY(80px); opacity: 0; transition: all .3s; z-index: 200; }
+    #toast.show { transform: translateY(0); opacity: 1; }
+    #runProgress { display: none; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; }
+    #runProgress.active { display: block; }
+    .progress-track { height: 8px; background: var(--panel-2); border-radius: 6px; overflow: hidden; margin-top: 8px; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--orange)); transition: width .4s ease; }
+    .progress-meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .no-email { color: var(--red); font-weight: 600; }
+    .run-stats { font-size: 13px; color: var(--muted); margin-bottom: 12px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+    tr.row-no-email td:nth-child(3) { color: var(--red); }
+  </style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<!-- New Campaign Modal -->
+<div class="modal-overlay" id="newCampaignModal">
+  <div class="modal">
+    <h3>Yeni Kampanya</h3>
+    <form action="/campaigns/create" method="post">
+      <div class="form-group">
+        <label>Kampanya Adı</label>
+        <input type="text" name="name" placeholder="Ör: Klinikler - İstanbul" required />
+      </div>
+      <div class="form-group">
+        <label>ICP — Hedef Müşteri Tanımı</label>
+        <textarea name="icp_description" rows="5" required
+          placeholder="Ör: Türkiye'deki özel diş klinikleri ve güzellik merkezleri. Hedef karar verici: klinik sahibi veya yönetici. Telefon ile randevu alan, 2-50 çalışanlı işletmeler."></textarea>
+      </div>
+      <div class="form-group">
+        <label>Sizin şirket adınız</label>
+        <input type="text" name="sender_company" value="Aspalo AI" placeholder="Ör: Aspalo AI" required />
+      </div>
+      <div class="form-group">
+        <label>Web siteniz</label>
+        <input type="url" name="sender_website" value="https://aspalo.com/" placeholder="https://aspalo.com/" required />
+      </div>
+      <div class="form-group">
+        <label>Gönderen adı (imza için)</label>
+        <input type="text" name="sender_name" placeholder="Ad Soyad" />
+      </div>
+      <div class="form-group">
+        <label>Gönderen e-posta (imzada)</label>
+        <input type="email" name="sender_email" placeholder="siz@sirket.com" />
+      </div>
+      <div class="form-group">
+        <label>Telefon (imzada, opsiyonel)</label>
+        <input type="text" name="sender_phone" placeholder="+90 507 142 41 55" />
+      </div>
+      <div class="form-group">
+        <label>Ürün tanımı — mailde anlatılacak özellikler</label>
+        <textarea name="product_pitch" rows="6" required
+          placeholder="Tüm özellikleri yazın; AI bu metinden çözüm paragrafını üretir.&#10;Ör: Aspalo AI — 7/24 yapay zeka sesli asistan. Türkçe dahil tüm dillerde konuşur. Randevu, resepsiyon, sık sorular. Call center yükünü azaltır. Otel: rezervasyon + concierge. Klinik: hasta aramaları + randevu."></textarea>
+      </div>
+      <div class="form-group">
+        <label>Referans müşteriler (opsiyonel, uydurma yok)</label>
+        <textarea name="reference_clients" rows="2"
+          placeholder="Ör: OFB Kurumsal Kokulandırma, Sueno Hotels — boş bırakırsanız referans yazılmaz."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" onclick="closeModal()">İptal</button>
+        <button type="submit" class="btn-primary">Oluştur</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<header>
+  <h1>B2B Lead AI Agent</h1>
+  <div class="header-actions">
+    <button class="btn-primary" onclick="openModal()">+ Yeni Kampanya</button>
+    <button class="btn-primary btn-sm" onclick="sendApproved()">Onaylananları Gönder</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- Metrics -->
+  <div class="metrics">
+    <div class="metric"><div class="label">Toplam Lead</div><div class="value">{{ metrics.total_leads }}</div></div>
+    <div class="metric"><div class="label">Onay Kuyruğu</div><div class="value">{{ metrics.queue }}</div></div>
+    <div class="metric"><div class="label">Gönderilen</div><div class="value">{{ metrics.sent }}</div></div>
+    <div class="metric"><div class="label">Cevap</div><div class="value">{{ metrics.replies }}</div></div>
+  </div>
+
+  <div class="layout">
+    <!-- Sidebar: Campaigns -->
+    <div class="sidebar">
+      <div class="section-header" style="margin-top:0;">
+        <h2>Kampanyalar</h2>
+      </div>
+      {% if campaigns %}
+        {% for c in campaigns %}
+        <div class="campaign-item {% if selected_campaign == c.id %}active{% endif %}">
+          <a href="/?campaign_id={{ c.id }}" style="text-decoration:none;color:inherit;">
+            <div class="cname">{{ c.name }}</div>
+            <div class="cicp">{{ c.icp }}</div>
+            {% if c.sender_company %}
+            <div class="cicp" style="margin-top:2px;">{{ c.sender_company }}{% if c.sender_website %} · {{ c.sender_website }}{% endif %}</div>
+            {% endif %}
+          </a>
+          <div class="campaign-actions">
+            <button class="btn-run btn-sm" onclick="runCampaign({{ c.id }}, this)">▶ Çalıştır</button>
+            <span class="badge">{% if c.active %}aktif{% else %}pasif{% endif %}</span>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="card empty">Henüz kampanya yok.<br>Sağ üstten oluştur.</div>
+      {% endif %}
+    </div>
+
+    <!-- Main content -->
+    <div>
+      <div id="runProgress">
+        <div style="font-weight:600;font-size:14px;" id="progressTitle">Kampanya çalışıyor...</div>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="progress-meta" id="progressMeta"></div>
+      </div>
+      <!-- Approval queue -->
+      <div class="section-header">
+        <h2>Onay Kuyruğu ({{ queue|length }})</h2>
+      </div>
+      {% if queue %}
+        {% for m in queue %}
+        <div class="card">
+          <div class="card-row">
+            <div>
+              <div class="company">{{ m.company or "(şirket bilinmiyor)" }}
+                {% if m.step > 0 %}<span class="badge">takip #{{ m.step }}</span>{% endif %}
+              </div>
+              <div class="email">{{ m.email }}</div>
+              {% if m.score_reason %}<div class="reason">{{ m.score_reason }}</div>{% endif %}
+            </div>
+            <div class="score-badge {% if m.score >= 75 %}score-high{% elif m.score >= 50 %}score-mid{% else %}score-low{% endif %}">
+              {{ m.score }}
+            </div>
+          </div>
+          <div class="mail-subject">{{ m.subject }}</div>
+          <div class="mail-body">{{ m.body }}</div>
+          <div class="actions">
+            <form action="/approve" method="post" style="display:inline">
+              <input type="hidden" name="message_id" value="{{ m.message_id }}">
+              <button class="btn-approve">Onayla & Gönder</button>
+            </form>
+            <form action="/reject" method="post" style="display:inline">
+              <input type="hidden" name="lead_id" value="{{ m.lead_id }}">
+              <button class="btn-reject">Reddet</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="card empty">
+          Kuyrukta bekleyen taslak yok.<br>
+          Bir kampanya seçip <strong>Çalıştır</strong>'a bas.
+        </div>
+      {% endif %}
+
+      {% if run_stats %}
+      <div class="run-stats">
+        Son run{% if last_run_id %} #{{ last_run_id }}{% endif %}:
+        keşif {{ run_stats.get('discovered', '—') }} |
+        yeni {{ run_stats.get('new_leads', '—') }} |
+        email {{ run_stats.get('emails_found', '—') }} |
+        ort. skor {{ run_stats.get('avg_score', '—') }}
+        {% if run_stats.get('groq_fallback') %} · <span style="color:var(--orange)">Groq kural skoru</span>{% endif %}
+      </div>
+      {% endif %}
+
+      <!-- Lead table -->
+      <div class="section-header">
+        <h2>Lead'ler {% if selected_campaign %}— kampanya #{{ selected_campaign }}{% endif %} ({{ leads|length }})</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center;">
+          {% if selected_campaign %}
+          <label style="font-size:12px;color:var(--muted);text-transform:none;">
+            <input type="checkbox" id="lastRunOnly" {% if last_run %}checked{% endif %}
+              onchange="toggleLastRun(this.checked)" /> Sadece son run
+          </label>
+          <a class="btn btn-ghost btn-sm" href="/?campaign_id={{ selected_campaign }}{% if last_run %}&last_run=1{% endif %}">Tümü</a>
+          <a class="btn btn-ghost btn-sm" href="/?campaign_id={{ selected_campaign }}&source=apollo{% if last_run %}&last_run=1{% endif %}">Apollo</a>
+          <a class="btn btn-ghost btn-sm" href="/?campaign_id={{ selected_campaign }}&source=tavily{% if last_run %}&last_run=1{% endif %}">Tavily</a>
+          <a class="btn btn-ghost btn-sm" href="/?campaign_id={{ selected_campaign }}&source=crawl4ai{% if last_run %}&last_run=1{% endif %}">Crawl4AI</a>
+          <a class="btn btn-ghost btn-sm" href="/?campaign_id={{ selected_campaign }}&source=serpapi_maps{% if last_run %}&last_run=1{% endif %}">SerpAPI Maps</a>
+          <a class="btn btn-ghost btn-sm" href="/?campaign_id={{ selected_campaign }}&source=serpapi_web{% if last_run %}&last_run=1{% endif %}">SerpAPI Web</a>
+          <button type="button" class="btn btn-ghost btn-sm" onclick="bulkApprove()">Seçilenleri onayla</button>
+          <button type="button" class="btn btn-reject btn-sm" onclick="resetLock({{ selected_campaign }})">Kilidi sıfırla</button>
+          {% else %}
+          <span style="font-size:12px;color:var(--muted);">Filtreler için soldan bir kampanya seçin.</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th><input type="checkbox" id="selectAllLeads" onchange="toggleAllLeads(this.checked)" /></th>
+              <th>Şirket</th><th>Kişi</th><th>E-posta</th><th>Telefon</th>
+              <th>Skor</th><th>Intent</th><th>Kaynak</th><th>Durum</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for l in leads %}
+            <tr data-source="{{ l.source }}" data-lead-id="{{ l.id }}" class="{% if l.no_email %}row-no-email{% endif %}">
+              <td><input type="checkbox" class="lead-cb" value="{{ l.id }}" /></td>
+              <td>{{ l.company }}</td>
+              <td>{{ l.contact }}</td>
+              <td>{% if l.no_email %}<span class="no-email">— yok —</span>{% else %}{{ l.email }}{% endif %}</td>
+              <td>{{ l.phone }}</td>
+              <td>
+                <span class="{% if l.score >= 75 %}score-high{% elif l.score >= 50 %}score-mid{% else %}score-low{% endif %}">
+                  {{ l.score }}
+                </span>
+              </td>
+              <td>{{ l.intent_score if l.intent_score != '' else '—' }}</td>
+              <td><span title="{{ l.source }}">{{ l.source_label or l.source }}</span></td>
+              <td><span class="status">{{ l.status }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="empty">Henüz lead yok. Bir kampanya çalıştırın.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  function filterSource(src) {
+    document.querySelectorAll('table tbody tr[data-source]').forEach(row => {
+      const s = row.getAttribute('data-source') || '';
+      const label = row.querySelector('td:nth-child(7)')?.textContent || '';
+      row.style.display = (!src || s === src || label.includes(src)) ? '' : 'none';
+    });
+  }
+  function campaignIdFromUrl() {
+    const id = new URLSearchParams(window.location.search).get('campaign_id');
+    if (!id || id === 'None' || id === 'null') return null;
+    return id;
+  }
+  function toggleLastRun(on) {
+    const cid = campaignIdFromUrl() || SELECTED_CAMPAIGN;
+    if (!cid) { toast('Önce kampanya seçin'); return; }
+    const u = new URL(window.location.origin + '/');
+    u.searchParams.set('campaign_id', cid);
+    if (on) u.searchParams.set('last_run', '1'); else u.searchParams.delete('last_run');
+    const src = new URLSearchParams(window.location.search).get('source');
+    if (src) u.searchParams.set('source', src);
+    window.location.href = u.toString();
+  }
+  function toggleAllLeads(on) {
+    document.querySelectorAll('.lead-cb').forEach(cb => { cb.checked = on; });
+  }
+  async function bulkApprove() {
+    const ids = [...document.querySelectorAll('.lead-cb:checked')].map(cb => cb.value);
+    if (!ids.length) { toast('Lead seçin'); return; }
+    const r = await fetch('/approve-bulk', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({lead_ids: ids}) });
+    const d = await r.json();
+    toast(d.approved + ' taslak onaylandı');
+    setTimeout(() => location.reload(), 1200);
+  }
+  async function resetLock(cid) {
+    await fetch(`/campaigns/${cid}/reset-lock`, { method: 'POST' });
+    toast('Kilit sıfırlandı');
+  }
+  fetch('/api/version').then(r => r.json()).then(v => {
+    if (v.version !== 'pipeline-v4') console.warn('Eski backend — uvicorn yeniden başlat:', v);
+  }).catch(() => {});
+</script>
+<script>
+  function openModal()  { document.getElementById('newCampaignModal').classList.add('open'); }
+  function closeModal() { document.getElementById('newCampaignModal').classList.remove('open'); }
+  document.getElementById('newCampaignModal').addEventListener('click', function(e) {
+    if (e.target === this) closeModal();
+  });
+
+  function toast(msg, dur=3500) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), dur);
+  }
+
+  const SELECTED_CAMPAIGN = {% if selected_campaign %}{{ selected_campaign }}{% else %}null{% endif %};
+
+  function fmtEta(sec) {
+    if (!sec || sec <= 0) return '';
+    const m = Math.ceil(sec / 60);
+    return m <= 1 ? '~1 dk kaldı' : `~${m} dk kaldı`;
+  }
+
+  function showProgress(st) {
+    const box = document.getElementById('runProgress');
+    const fill = document.getElementById('progressFill');
+    const meta = document.getElementById('progressMeta');
+    const title = document.getElementById('progressTitle');
+    box.classList.add('active');
+    const pct = st.progress ?? 0;
+    fill.style.width = pct + '%';
+    title.textContent = st.stage || 'Kampanya çalışıyor...';
+    meta.textContent = `${pct}% · ${fmtEta(st.eta_sec)}`;
+  }
+
+  function hideProgress() {
+    document.getElementById('runProgress').classList.remove('active');
+  }
+
+  async function startRun(id, force=false) {
+    const url = force ? `/campaigns/${id}/run?force=true` : `/campaigns/${id}/run`;
+    const r = await fetch(url, { method: 'POST' });
+    const d = await r.json();
+    if (r.status === 409 && !force) return startRun(id, true);
+    if (!r.ok || !d.ok) throw new Error(d.detail || d.message || ('HTTP ' + r.status));
+  }
+
+  async function pollUntilDone(id) {
+    for (let i = 0; i < 400; i++) {
+      await new Promise(res => setTimeout(res, 2000));
+      const st = await (await fetch(`/api/campaigns/${id}/run-status`)).json();
+      if (st.status === 'running') {
+        showProgress(st);
+        continue;
+      }
+      hideProgress();
+      if (st.status === 'error') throw new Error(st.error || 'Pipeline hatası');
+      if (st.status === 'done') {
+        const s = st.summary || {};
+        const srcNew = s.by_source_new ? Object.entries(s.by_source_new).map(([k,v]) => `${k}:${v}`).join(' ') : '';
+        const srcAll = s.by_source ? Object.entries(s.by_source).map(([k,v]) => `${k}:${v}`).join(' ') : '';
+        const lim = s.discovery_limit ? ` / ${s.discovery_limit}` : '';
+        const em = s.emails_found != null ? `, email:${s.emails_found}` : '';
+        toast(`Bitti — keşif ${s.discovered ?? 0}${lim}, yeni ${s.new_leads ?? 0}${em}${srcNew ? ' · ' + srcNew : ''}`);
+        setTimeout(() => location.reload(), 800);
+        return;
+      }
+    }
+    throw new Error('Zaman aşımı. Sayfayı yenileyip tekrar deneyin.');
+  }
+
+  async function runCampaign(id, btn) {
+    btn.disabled = true; btn.textContent = '⏳ Çalışıyor...';
+    showProgress({ stage: 'Başlatılıyor', progress: 0, eta_sec: 600 });
+    try {
+      await startRun(id, false);
+      await pollUntilDone(id);
+    } catch(e) {
+      hideProgress();
+      toast('Hata: ' + e.message);
+    }
+    btn.disabled = false; btn.textContent = '▶ Çalıştır';
+  }
+
+  async function resumeRunningIfAny() {
+    if (!SELECTED_CAMPAIGN) return;
+    const st = await (await fetch(`/api/campaigns/${SELECTED_CAMPAIGN}/run-status`)).json();
+    if (st.status === 'running') {
+      showProgress(st);
+      try {
+        await pollUntilDone(SELECTED_CAMPAIGN);
+        setTimeout(() => location.reload(), 800);
+      } catch(e) {
+        hideProgress();
+        toast('Hata: ' + e.message);
+      }
+    }
+  }
+
+  resumeRunningIfAny();
+
+  async function sendApproved() {
+    const r = await fetch('/send-approved', { method: 'POST' });
+    const d = await r.json();
+    toast(d.sent + ' mesaj gönderildi.');
+    setTimeout(() => location.reload(), 1500);
+  }
+</script>
+</body>
+</html>
