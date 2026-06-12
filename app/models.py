@@ -78,6 +78,8 @@ class Campaign(Base):
     product_pitch: Mapped[str] = mapped_column(Text, default="")
     # Optional social proof — only mention in mail when non-empty (no fabrication).
     reference_clients: Mapped[str] = mapped_column(Text, default="")
+    # Optional per-campaign Smartlead campaign ID (falls back to SMARTLEAD_CAMPAIGN_ID in .env)
+    smartlead_campaign_id: Mapped[str] = mapped_column(String(64), default="")
     active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

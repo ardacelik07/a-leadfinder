@@ -36,6 +36,7 @@ def _migrate_sqlite_columns() -> None:
         "product_pitch": "TEXT DEFAULT ''",
         "sender_phone": "VARCHAR(64) DEFAULT ''",
         "reference_clients": "TEXT DEFAULT ''",
+        "smartlead_campaign_id": "VARCHAR(64) DEFAULT ''",
     }
     with engine.begin() as conn:
         for col, typedef in additions.items():

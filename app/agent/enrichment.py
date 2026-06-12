@@ -39,6 +39,22 @@ def enrich(candidate: LeadCandidate) -> LeadCandidate:
                 }
             logger.info("Found email(s) %s for %s", emails[0], candidate.company_name)
 
+    if not candidate.email and candidate.website and settings.hunter_api_key:
+        from app.sources import hunter as hunter_src
+
+        hit = hunter_src.find_email(
+            candidate.website,
+            full_name=candidate.contact_name or "",
+        )
+        if hit.get("email"):
+            candidate.email = hit["email"]
+            candidate.research = {
+                **(candidate.research or {}),
+                "email_source": "hunter",
+                "hunter_score": hit.get("score", 0),
+            }
+            logger.info("[SOURCE: hunter] %s for %s", hit["email"], candidate.company_name)
+
     from app.sources.crawl4ai_enrich import enrich_lead
 
     if enrich_lead(candidate):

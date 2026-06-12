@@ -120,6 +120,38 @@ def dashboard(
         replies = s.scalar(
             select(func.count(Lead.id)).where(Lead.status == LeadStatus.replied)
         ) or 0
+        opens = s.scalar(
+            select(func.count(Event.id)).where(Event.event_type.in_(("open", "opened")))
+        ) or 0
+        clicks = s.scalar(
+            select(func.count(Event.id)).where(Event.event_type.in_(("click", "clicked")))
+        ) or 0
+        bounces = s.scalar(
+            select(func.count(Event.id)).where(Event.event_type.in_(("bounce", "bounced")))
+        ) or 0
+        approved_count = s.scalar(
+            select(func.count(OutreachMessage.id)).where(
+                OutreachMessage.status == MessageStatus.approved
+            )
+        ) or 0
+
+        selected_campaign_data = None
+        if campaign_id:
+            camp = s.get(Campaign, campaign_id)
+            if camp:
+                selected_campaign_data = {
+                    "id": camp.id,
+                    "name": camp.name,
+                    "icp_description": camp.icp_description,
+                    "sender_company": camp.sender_company or "",
+                    "sender_website": camp.sender_website or "",
+                    "sender_name": camp.sender_name or "",
+                    "sender_email": camp.sender_email or "",
+                    "sender_phone": camp.sender_phone or "",
+                    "product_pitch": camp.product_pitch or "",
+                    "reference_clients": camp.reference_clients or "",
+                    "smartlead_campaign_id": camp.smartlead_campaign_id or "",
+                }
 
         queue = list(
             s.scalars(
@@ -172,7 +204,19 @@ def dashboard(
                 }
             )
 
-    metrics = {"total_leads": total_leads, "sent": sent, "replies": replies, "queue": len(queue_view)}
+    from app.outreach import smartlead
+
+    outreach = smartlead.outreach_status()
+    metrics = {
+        "total_leads": total_leads,
+        "sent": sent,
+        "replies": replies,
+        "queue": len(queue_view),
+        "approved": approved_count,
+        "opens": opens,
+        "clicks": clicks,
+        "bounces": bounces,
+    }
     return templates.TemplateResponse(
         request,
         "dashboard.html",
@@ -182,10 +226,12 @@ def dashboard(
             "leads": leads_view,
             "campaigns": campaigns_view,
             "selected_campaign": campaign_id,
+            "selected_campaign_data": selected_campaign_data,
             "last_run": last_run,
             "filter_source": source or "",
             "run_stats": run_stats,
             "last_run_id": last_run_id,
+            "outreach": outreach,
         },
     )
 
@@ -201,6 +247,7 @@ def create_campaign(
     sender_phone: str = Form(""),
     product_pitch: str = Form(""),
     reference_clients: str = Form(""),
+    smartlead_campaign_id: str = Form(""),
 ):
     with session_scope() as s:
         c = Campaign(
@@ -213,11 +260,102 @@ def create_campaign(
             sender_phone=sender_phone.strip(),
             product_pitch=product_pitch.strip(),
             reference_clients=reference_clients.strip(),
+            smartlead_campaign_id=smartlead_campaign_id.strip(),
         )
         s.add(c)
         s.flush()
         cid = c.id
     return RedirectResponse(f"/?campaign_id={cid}", status_code=303)
+
+
+@app.post("/campaigns/{campaign_id}/edit")
+def edit_campaign(
+    campaign_id: int,
+    name: str = Form(...),
+    icp_description: str = Form(...),
+    sender_company: str = Form(""),
+    sender_website: str = Form(""),
+    sender_name: str = Form(""),
+    sender_email: str = Form(""),
+    sender_phone: str = Form(""),
+    product_pitch: str = Form(""),
+    reference_clients: str = Form(""),
+    smartlead_campaign_id: str = Form(""),
+):
+    with session_scope() as s:
+        c = s.get(Campaign, campaign_id)
+        if c is None:
+            raise HTTPException(404, "campaign not found")
+        c.name = name.strip()
+        c.icp_description = icp_description.strip()
+        c.sender_company = sender_company.strip()
+        c.sender_website = sender_website.strip()
+        c.sender_name = sender_name.strip()
+        c.sender_email = sender_email.strip()
+        c.sender_phone = sender_phone.strip()
+        c.product_pitch = product_pitch.strip()
+        c.reference_clients = reference_clients.strip()
+        c.smartlead_campaign_id = smartlead_campaign_id.strip()
+    return RedirectResponse(f"/?campaign_id={campaign_id}", status_code=303)
+
+
+@app.get("/api/leads/{lead_id}/preview-draft")
+def preview_draft(lead_id: int):
+    from app.agent import personalization
+    from app.config import get_settings
+
+    with session_scope() as s:
+        lead = s.get(Lead, lead_id)
+        if lead is None:
+            raise HTTPException(404, "lead not found")
+        campaign = s.get(Campaign, lead.campaign_id) if lead.campaign_id else None
+        copy = personalization.write_message(lead, campaign=campaign)
+        draft = s.scalar(
+            select(OutreachMessage)
+            .where(
+                OutreachMessage.lead_id == lead_id,
+                OutreachMessage.step == 0,
+                OutreachMessage.status.in_(
+                    (MessageStatus.draft, MessageStatus.approved)
+                ),
+            )
+            .order_by(OutreachMessage.id.desc())
+        )
+        sent = s.scalar(
+            select(OutreachMessage.id).where(
+                OutreachMessage.lead_id == lead_id,
+                OutreachMessage.step == 0,
+                OutreachMessage.status == MessageStatus.sent,
+            )
+        )
+        min_score = get_settings().min_score_to_send
+    return JSONResponse(
+        {
+            **copy,
+            "lead_id": lead_id,
+            "company": lead.company_name,
+            "email": (lead.email or "").strip(),
+            "score": round(float(lead.score or 0), 1),
+            "min_score_to_send": min_score,
+            "below_auto_threshold": float(lead.score or 0) < min_score,
+            "message_id": draft.id if draft else None,
+            "already_sent": bool(sent),
+        }
+    )
+
+
+@app.post("/api/leads/{lead_id}/send-from-preview")
+async def send_from_preview(lead_id: int, request: Request):
+    payload = await request.json()
+    email = (payload.get("email") or "").strip()
+    subject = (payload.get("subject") or "").strip()
+    body = (payload.get("body") or "").strip()
+    result = sequences.send_from_preview(
+        lead_id, email=email, subject=subject, body=body
+    )
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("error") or "send failed")
+    return JSONResponse(result)
 
 
 @app.get("/api/campaigns/{campaign_id}/run-status")
@@ -369,11 +507,20 @@ async def approve_bulk(request: Request):
 
 
 @app.post("/approve")
-def approve(message_id: int = Form(...)):
+def approve(message_id: int = Form(...), campaign_id: int | None = Form(None)):
     ok = sequences.approve_message(message_id)
     if not ok:
         raise HTTPException(400, "could not approve message")
-    return RedirectResponse("/", status_code=303)
+    url = f"/?campaign_id={campaign_id}" if campaign_id else "/"
+    return RedirectResponse(url, status_code=303)
+
+
+@app.post("/approve-and-send")
+def approve_and_send(message_id: int = Form(...)):
+    result = sequences.approve_and_send(message_id)
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("error") or "send failed")
+    return JSONResponse(result)
 
 
 @app.post("/reject")
@@ -385,9 +532,16 @@ def reject(lead_id: int = Form(...)):
 
 
 @app.post("/send-approved")
-def send_approved():
-    count = sequences.send_approved()
-    return JSONResponse({"sent": count})
+def send_approved(campaign_id: int | None = None, limit: int | None = None):
+    result = sequences.send_approved(limit=limit, campaign_id=campaign_id)
+    return JSONResponse(result)
+
+
+@app.get("/api/outreach/status")
+def outreach_status():
+    from app.outreach import smartlead
+
+    return JSONResponse(smartlead.outreach_status())
 
 
 @app.post("/webhook/email")
@@ -446,8 +600,12 @@ def api_version():
 
     cfg = refresh_settings()
     return {
-        "version": "pipeline-v4",
+        "version": "pipeline-v5",
         "discovery_run_limit": cfg.discovery_run_limit,
         "crawl4ai_enabled": cfg.crawl4ai_enabled,
         "tavily": bool(cfg.tavily_api_key),
+        "zerobounce": bool(cfg.zerobounce_api_key),
+        "hunter": bool(cfg.hunter_api_key),
+        "smartlead": bool(cfg.smartlead_api_key),
+        "smartlead_campaign": bool(cfg.smartlead_campaign_id),
     }

@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     # Structured sources
     apollo_api_key: str = ""
     hunter_api_key: str = ""
+    zerobounce_api_key: str = ""
     google_maps_api_key: str = ""
     serpapi_api_key: str = ""
 

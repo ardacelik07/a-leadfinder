@@ -48,18 +48,43 @@ def can_send(email: str) -> tuple[bool, str]:
     return True, ""
 
 
-def compliance_footer() -> str:
+def compliance_footer(
+    *,
+    sender_name: str = "",
+    sender_company: str = "",
+    sender_email: str = "",
+) -> str:
     """CAN-SPAM/KVKK footer: sender identity, physical address, opt-out."""
-    company = settings.sender_company or settings.sender_name or "Our company"
-    address = settings.sender_address or "[your business address]"
-    sender_email = settings.sender_email or "[your email]"
-    return (
-        f"\n\n--\n{settings.sender_name}\n{company}\n{address}\n\n"
-        f"You are receiving this because we believe it may be relevant to your "
-        f"business. If you'd rather not hear from us, simply reply with "
-        f"\"unsubscribe\" or email {sender_email} and we'll remove you immediately."
+    name = sender_name or settings.sender_name
+    company = sender_company or settings.sender_company or name or "Our company"
+    address = settings.sender_address or ""
+    email = sender_email or settings.sender_email or "[your email]"
+    lines = ["", "--"]
+    if name:
+        lines.append(name)
+    lines.append(company)
+    if address:
+        lines.append(address)
+    lines.extend(
+        [
+            "",
+            "Bu mesajı işletmeniz için uygun olabileceğini düşündüğümüz için "
+            "gönderiyoruz. İletişim almak istemezseniz \"unsubscribe\" yazarak "
+            f"veya {email} adresine yazarak listeden çıkabilirsiniz.",
+        ]
     )
+    return "\n".join(lines)
 
 
-def apply_footer(body: str) -> str:
-    return body.rstrip() + compliance_footer()
+def apply_footer(
+    body: str,
+    *,
+    sender_name: str = "",
+    sender_company: str = "",
+    sender_email: str = "",
+) -> str:
+    return body.rstrip() + compliance_footer(
+        sender_name=sender_name,
+        sender_company=sender_company,
+        sender_email=sender_email,
+    )

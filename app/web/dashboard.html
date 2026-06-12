@@ -21,7 +21,7 @@
     .container { padding: 24px 32px; max-width: 1280px; margin: 0 auto; }
 
     /* Metrics */
-    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 28px; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px; margin-bottom: 28px; }
     .metric { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
     .metric .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .6px; }
     .metric .value { font-size: 32px; font-weight: 700; margin-top: 6px; }
@@ -100,6 +100,10 @@
     .progress-meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
     .no-email { color: var(--red); font-weight: 600; }
     .run-stats { font-size: 13px; color: var(--muted); margin-bottom: 12px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+    .outreach-banner { font-size: 13px; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; border: 1px solid var(--border); }
+    .outreach-live { background: #0d2818; border-color: var(--green); color: #b8f0c8; }
+    .outreach-dry { background: #2a2208; border-color: var(--orange); color: #ffe4b0; }
+    .outreach-warn { background: #2a1010; border-color: var(--red); color: #ffb8b8; }
     tr.row-no-email td:nth-child(3) { color: var(--red); }
   </style>
 </head>
@@ -151,11 +155,98 @@
         <textarea name="reference_clients" rows="2"
           placeholder="Ör: OFB Kurumsal Kokulandırma, Sueno Hotels — boş bırakırsanız referans yazılmaz."></textarea>
       </div>
+      <div class="form-group">
+        <label>Smartlead kampanya ID (opsiyonel)</label>
+        <input type="text" name="smartlead_campaign_id" placeholder="Boş = .env SMARTLEAD_CAMPAIGN_ID" />
+      </div>
       <div class="modal-footer">
         <button type="button" class="btn-ghost" onclick="closeModal()">İptal</button>
         <button type="submit" class="btn-primary">Oluştur</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- Edit Campaign Modal -->
+<div class="modal-overlay" id="editCampaignModal">
+  <div class="modal" style="max-height:90vh;overflow-y:auto;">
+    <h3>Kampanyayı Düzenle</h3>
+    <form id="editCampaignForm" method="post" action="">
+      <div class="form-group">
+        <label>Kampanya Adı</label>
+        <input type="text" name="name" id="edit_name" required />
+      </div>
+      <div class="form-group">
+        <label>ICP</label>
+        <textarea name="icp_description" id="edit_icp" rows="4" required></textarea>
+      </div>
+      <div class="form-group">
+        <label>Şirket adı</label>
+        <input type="text" name="sender_company" id="edit_sender_company" />
+      </div>
+      <div class="form-group">
+        <label>Web sitesi</label>
+        <input type="url" name="sender_website" id="edit_sender_website" />
+      </div>
+      <div class="form-group">
+        <label>Gönderen adı</label>
+        <input type="text" name="sender_name" id="edit_sender_name" />
+      </div>
+      <div class="form-group">
+        <label>E-posta</label>
+        <input type="email" name="sender_email" id="edit_sender_email" />
+      </div>
+      <div class="form-group">
+        <label>Telefon</label>
+        <input type="text" name="sender_phone" id="edit_sender_phone" />
+      </div>
+      <div class="form-group">
+        <label>Ürün tanımı (product_pitch)</label>
+        <textarea name="product_pitch" id="edit_product_pitch" rows="6" required></textarea>
+      </div>
+      <div class="form-group">
+        <label>Referans müşteriler</label>
+        <textarea name="reference_clients" id="edit_reference_clients" rows="2"></textarea>
+      </div>
+      <div class="form-group">
+        <label>Smartlead kampanya ID</label>
+        <input type="text" name="smartlead_campaign_id" id="edit_smartlead_campaign_id" placeholder="Boş = .env" />
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" onclick="closeEditModal()">İptal</button>
+        <button type="submit" class="btn-primary">Kaydet</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Draft Preview Modal -->
+<div class="modal-overlay" id="previewModal">
+  <div class="modal" style="width:640px;">
+    <h3>Mail önizleme</h3>
+    <div id="previewLoading" style="color:var(--muted);">Groq ile üretiliyor…</div>
+    <div id="previewContent" style="display:none;">
+      <div class="form-group" style="margin-bottom:12px;">
+        <label for="previewEmail">Gönderilecek e-posta</label>
+        <input type="email" id="previewEmail" placeholder="ornek@firma.com" style="width:100%;" />
+        <div style="font-size:12px;color:var(--muted);margin-top:4px;">
+          <span id="previewCompany"></span>
+          · ICP skoru: <span id="previewScore"></span>
+          <span id="previewScoreWarn" style="color:var(--orange);"></span>
+        </div>
+      </div>
+      <div class="mail-subject" id="previewSubject"></div>
+      <div class="mail-body" id="previewBody" style="max-height:360px;"></div>
+      <div id="previewSentNote" style="display:none;color:var(--green);font-size:13px;margin-top:8px;">
+        Bu lead'e daha önce mail gönderildi.
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn-primary" id="previewSendBtn" onclick="sendFromPreview()" style="display:none;">
+        Onayla ve Gönder
+      </button>
+      <button type="button" class="btn-ghost" onclick="closePreview()">Kapat</button>
+    </div>
   </div>
 </div>
 
@@ -168,12 +259,29 @@
 </header>
 
 <div class="container">
+  {% if outreach %}
+  <div class="outreach-banner {% if outreach.configured %}outreach-live{% elif outreach.dry_run %}outreach-dry{% else %}outreach-warn{% endif %}">
+    {% if outreach.configured %}
+    <strong>Gönderim: CANLI</strong> — Smartlead kampanya #{{ outreach.campaign_id }}.
+    Sequence: Konu <code>{% raw %}{{custom_subject}}{% endraw %}</code>, Gövde <code>{% raw %}{{email_body}}{% endraw %}</code>
+    {% elif outreach.dry_run %}
+    <strong>Gönderim: DRY-RUN</strong> — SMARTLEAD_API_KEY yok; mailler loglanır, gerçek gitmez.
+    {% else %}
+    <strong>Gönderim hazır değil</strong> — .env içine SMARTLEAD_API_KEY ve SMARTLEAD_CAMPAIGN_ID ekleyin.
+    {% endif %}
+  </div>
+  {% endif %}
+
   <!-- Metrics -->
   <div class="metrics">
     <div class="metric"><div class="label">Toplam Lead</div><div class="value">{{ metrics.total_leads }}</div></div>
-    <div class="metric"><div class="label">Onay Kuyruğu</div><div class="value">{{ metrics.queue }}</div></div>
+    <div class="metric"><div class="label">Taslak</div><div class="value">{{ metrics.queue }}</div></div>
+    <div class="metric"><div class="label">Onaylı (bekleyen)</div><div class="value">{{ metrics.approved }}</div></div>
     <div class="metric"><div class="label">Gönderilen</div><div class="value">{{ metrics.sent }}</div></div>
+    <div class="metric"><div class="label">Açılma</div><div class="value">{{ metrics.opens }}</div></div>
+    <div class="metric"><div class="label">Tıklama</div><div class="value">{{ metrics.clicks }}</div></div>
     <div class="metric"><div class="label">Cevap</div><div class="value">{{ metrics.replies }}</div></div>
+    <div class="metric"><div class="label">Bounce</div><div class="value" style="color:var(--red)">{{ metrics.bounces }}</div></div>
   </div>
 
   <div class="layout">
@@ -193,7 +301,10 @@
             {% endif %}
           </a>
           <div class="campaign-actions">
-            <button class="btn-run btn-sm" onclick="runCampaign({{ c.id }}, this)">▶ Çalıştır</button>
+            <button class="btn-run btn-sm" onclick="event.stopPropagation(); runCampaign({{ c.id }}, this)">▶ Çalıştır</button>
+            {% if selected_campaign == c.id %}
+            <button class="btn-ghost btn-sm" onclick="event.stopPropagation(); openEditModal()">Düzenle</button>
+            {% endif %}
             <span class="badge">{% if c.active %}aktif{% else %}pasif{% endif %}</span>
           </div>
         </div>
@@ -232,9 +343,11 @@
           <div class="mail-subject">{{ m.subject }}</div>
           <div class="mail-body">{{ m.body }}</div>
           <div class="actions">
+            <button type="button" class="btn-approve" onclick="approveAndSend({{ m.message_id }})">Onayla ve Gönder</button>
             <form action="/approve" method="post" style="display:inline">
               <input type="hidden" name="message_id" value="{{ m.message_id }}">
-              <button class="btn-approve">Onayla & Gönder</button>
+              {% if selected_campaign %}<input type="hidden" name="campaign_id" value="{{ selected_campaign }}">{% endif %}
+              <button type="submit" class="btn-ghost btn-sm">Sadece Onayla</button>
             </form>
             <form action="/reject" method="post" style="display:inline">
               <input type="hidden" name="lead_id" value="{{ m.lead_id }}">
@@ -289,7 +402,7 @@
             <tr>
               <th><input type="checkbox" id="selectAllLeads" onchange="toggleAllLeads(this.checked)" /></th>
               <th>Şirket</th><th>Kişi</th><th>E-posta</th><th>Telefon</th>
-              <th>Skor</th><th>Intent</th><th>Kaynak</th><th>Durum</th>
+              <th>Skor</th><th>Intent</th><th>Kaynak</th><th>Durum</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -308,9 +421,10 @@
               <td>{{ l.intent_score if l.intent_score != '' else '—' }}</td>
               <td><span title="{{ l.source }}">{{ l.source_label or l.source }}</span></td>
               <td><span class="status">{{ l.status }}</span></td>
+              <td><button type="button" class="btn-ghost btn-sm" onclick="previewDraft({{ l.id }})">Önizle</button></td>
             </tr>
             {% else %}
-            <tr><td colspan="7" class="empty">Henüz lead yok. Bir kampanya çalıştırın.</td></tr>
+            <tr><td colspan="10" class="empty">Henüz lead yok. Bir kampanya çalıştırın.</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -357,8 +471,121 @@
     await fetch(`/campaigns/${cid}/reset-lock`, { method: 'POST' });
     toast('Kilit sıfırlandı');
   }
+  const CAMPAIGN_DATA = {{ selected_campaign_data | tojson if selected_campaign_data else 'null' }};
+
+  function openEditModal() {
+    if (!CAMPAIGN_DATA) { toast('Kampanya seçin'); return; }
+    const f = document.getElementById('editCampaignForm');
+    f.action = '/campaigns/' + CAMPAIGN_DATA.id + '/edit';
+    document.getElementById('edit_name').value = CAMPAIGN_DATA.name || '';
+    document.getElementById('edit_icp').value = CAMPAIGN_DATA.icp_description || '';
+    document.getElementById('edit_sender_company').value = CAMPAIGN_DATA.sender_company || '';
+    document.getElementById('edit_sender_website').value = CAMPAIGN_DATA.sender_website || '';
+    document.getElementById('edit_sender_name').value = CAMPAIGN_DATA.sender_name || '';
+    document.getElementById('edit_sender_email').value = CAMPAIGN_DATA.sender_email || '';
+    document.getElementById('edit_sender_phone').value = CAMPAIGN_DATA.sender_phone || '';
+    document.getElementById('edit_product_pitch').value = CAMPAIGN_DATA.product_pitch || '';
+    document.getElementById('edit_reference_clients').value = CAMPAIGN_DATA.reference_clients || '';
+    document.getElementById('edit_smartlead_campaign_id').value = CAMPAIGN_DATA.smartlead_campaign_id || '';
+    document.getElementById('editCampaignModal').classList.add('open');
+  }
+  function closeEditModal() { document.getElementById('editCampaignModal').classList.remove('open'); }
+  document.getElementById('editCampaignModal').addEventListener('click', function(e) {
+    if (e.target === this) closeEditModal();
+  });
+
+  let _previewLeadId = null;
+  let _previewSubject = '';
+  let _previewBody = '';
+
+  async function previewDraft(leadId) {
+    _previewLeadId = leadId;
+    document.getElementById('previewModal').classList.add('open');
+    document.getElementById('previewLoading').style.display = 'block';
+    document.getElementById('previewLoading').textContent = 'Groq ile üretiliyor…';
+    document.getElementById('previewContent').style.display = 'none';
+    document.getElementById('previewSendBtn').style.display = 'none';
+    document.getElementById('previewSentNote').style.display = 'none';
+    try {
+      const r = await fetch('/api/leads/' + leadId + '/preview-draft');
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || r.status);
+      _previewSubject = d.subject || '';
+      _previewBody = d.body || '';
+      document.getElementById('previewEmail').value = d.email || '';
+      document.getElementById('previewCompany').textContent = d.company || '';
+      document.getElementById('previewScore').textContent = d.score ?? '—';
+      const warn = document.getElementById('previewScoreWarn');
+      if (d.below_auto_threshold) {
+        warn.textContent = ' · otomatik eşik altı (önizlemeden yine de gönderebilirsiniz)';
+      } else {
+        warn.textContent = '';
+      }
+      document.getElementById('previewSubject').textContent = _previewSubject || '(konu yok)';
+      document.getElementById('previewBody').textContent = _previewBody || '(gövde yok)';
+      const sendBtn = document.getElementById('previewSendBtn');
+      if (d.already_sent) {
+        document.getElementById('previewSentNote').style.display = 'block';
+        sendBtn.style.display = 'none';
+      } else {
+        sendBtn.style.display = 'inline-block';
+        sendBtn.disabled = false;
+        sendBtn.textContent = 'Onayla ve Gönder';
+      }
+      document.getElementById('previewLoading').style.display = 'none';
+      document.getElementById('previewContent').style.display = 'block';
+    } catch (e) {
+      document.getElementById('previewLoading').textContent = 'Hata: ' + e;
+    }
+  }
+
+  async function sendFromPreview() {
+    if (!_previewLeadId) return;
+    const email = document.getElementById('previewEmail').value.trim();
+    if (!email || !email.includes('@')) {
+      toast('Geçerli bir e-posta adresi girin');
+      return;
+    }
+    const btn = document.getElementById('previewSendBtn');
+    btn.disabled = true;
+    btn.textContent = 'Gönderiliyor…';
+    try {
+      const r = await fetch('/api/leads/' + _previewLeadId + '/send-from-preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          subject: _previewSubject,
+          body: _previewBody,
+        }),
+      });
+      const d = await r.json();
+      if (!r.ok) {
+        toast('Hata: ' + (d.detail || d.error || r.status));
+        return;
+      }
+      const mode = d.dry_run ? ' (dry-run)' : '';
+      toast(d.sent ? 'Smartlead\'e gönderildi' + mode : 'Gönderilemedi: ' + (d.error || ''));
+      closePreview();
+      setTimeout(() => location.reload(), 1200);
+    } catch (e) {
+      toast('Hata: ' + e);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Onayla ve Gönder';
+    }
+  }
+
+  function closePreview() {
+    document.getElementById('previewModal').classList.remove('open');
+    _previewLeadId = null;
+  }
+  document.getElementById('previewModal').addEventListener('click', function(e) {
+    if (e.target === this) closePreview();
+  });
+
   fetch('/api/version').then(r => r.json()).then(v => {
-    if (v.version !== 'pipeline-v4') console.warn('Eski backend — uvicorn yeniden başlat:', v);
+    if (v.version !== 'pipeline-v5') console.warn('Eski backend — uvicorn yeniden başlat:', v);
   }).catch(() => {});
 </script>
 <script>
@@ -460,10 +687,28 @@
 
   resumeRunningIfAny();
 
+  async function approveAndSend(messageId) {
+    const fd = new FormData();
+    fd.append('message_id', messageId);
+    try {
+      const r = await fetch('/approve-and-send', { method: 'POST', body: fd });
+      const d = await r.json();
+      if (!r.ok) { toast('Hata: ' + (d.detail || d.error || r.status)); return; }
+      const mode = d.dry_run ? ' (dry-run)' : '';
+      toast(d.sent ? 'Gönderildi' + mode : 'Gönderilemedi: ' + (d.error || ''));
+      setTimeout(() => location.reload(), 1500);
+    } catch (e) { toast('Hata: ' + e); }
+  }
+
   async function sendApproved() {
-    const r = await fetch('/send-approved', { method: 'POST' });
+    const cid = campaignIdFromUrl() || SELECTED_CAMPAIGN;
+    const url = cid ? `/send-approved?campaign_id=${cid}` : '/send-approved';
+    const r = await fetch(url, { method: 'POST' });
     const d = await r.json();
-    toast(d.sent + ' mesaj gönderildi.');
+    const mode = d.dry_run ? ' (dry-run)' : '';
+    let msg = d.sent + ' gönderildi' + mode;
+    if (d.failed) msg += ', ' + d.failed + ' başarısız';
+    toast(msg);
     setTimeout(() => location.reload(), 1500);
   }
 </script>

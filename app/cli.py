@@ -57,8 +57,8 @@ def cmd_run(args) -> None:
 
 
 def cmd_send(args) -> None:
-    count = sequences.send_approved(limit=args.limit)
-    print(f"Sent {count} messages.")
+    result = sequences.send_approved(limit=args.limit, campaign_id=args.campaign)
+    print("Send result:", result)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -86,6 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     send = sub.add_parser("send")
     send.add_argument("--limit", type=int, default=None)
+    send.add_argument("--campaign", type=int, default=None)
     send.set_defaults(func=cmd_send)
 
     return p
