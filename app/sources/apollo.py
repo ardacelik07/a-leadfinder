@@ -12,8 +12,8 @@ from app.sources.base import LeadCandidate
 logger = logging.getLogger(__name__)
 
 _BASE = "https://api.apollo.io/api/v1"
-MAX_ORG_PER_RUN = 200
-MAX_PAGES = 10
+MAX_ORG_PER_RUN = 300
+MAX_PAGES = 12
 PER_PAGE = 25
 PAGE_DELAY_SEC = 0.5
 

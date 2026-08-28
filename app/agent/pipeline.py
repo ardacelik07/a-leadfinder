@@ -11,7 +11,7 @@ from app.agent import enrichment
 from app.agent.discovery_agent import run_discovery
 from app.agent.research_agent import research_batch
 from app.config import refresh_settings
-from app.dedupe import is_global_duplicate, load_global_dedupe_index, register_candidate
+from app.dedupe import is_global_duplicate, load_dedupe_index, register_candidate
 from app.lead_quality import is_valid_lead_candidate, normalize_company_name
 from app.db import session_scope
 from app.models import Campaign, Lead, LeadStatus
@@ -69,19 +69,29 @@ def run_for_campaign(
         disc_breakdown,
     )
 
-    prog("Dedupe (tüm kampanyalar)", 30, 90)
-    dedupe_index = load_global_dedupe_index()
+    prog(f"Dedupe (kampanya #{campaign_id})", 30, 90)
+    dedupe_index = load_dedupe_index(campaign_id)
     fresh: list[LeadCandidate] = []
+    dupes = 0
+    junk = 0
     for cand in candidates:
         normalize_company_name(cand)
         if not is_valid_lead_candidate(cand):
+            junk += 1
             continue
         if is_global_duplicate(cand, dedupe_index):
+            dupes += 1
             continue
         fresh.append(cand)
         register_candidate(cand, dedupe_index)
 
-    logger.info("Fresh after global dedupe: %s", len(fresh))
+    logger.info(
+        "Fresh after dedupe (campaign=%s): %s new, %s dup, %s junk",
+        campaign_id,
+        len(fresh),
+        dupes,
+        junk,
+    )
     eta = _estimate_eta_sec(len(fresh))
     prog(f"E-posta zenginleştirme ({len(fresh)} lead)", 45, eta)
 
@@ -182,6 +192,8 @@ def run_for_campaign(
     summary = {
         "discovered": len(candidates),
         "discovery_limit": limit,
+        "deduped": dupes,
+        "junk_filtered": junk,
         "new_leads": new_leads,
         "qualified": qualified,
         "drafted": drafted,

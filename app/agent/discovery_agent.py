@@ -8,7 +8,10 @@ from typing import Annotated, Callable, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from app.icp_targets import (
+    _MAX_MAPS_QUERIES,
     apollo_keywords_for_icp,
+    apollo_locations_for_icp,
+    cities_from_icp,
     maps_queries_for_icp,
     matches_apollo_icp,
     matches_icp_vertical,
@@ -80,21 +83,25 @@ def _plan_from_icp(icp: str) -> dict:
     """Rule-based plan (no LLM) — reliable when Groq quota is tight."""
     v = parse_icp(icp)
     web_bits: list[str] = []
+    cities = cities_from_icp(icp)
     if v["clinic"]:
-        web_bits.append("özel diş kliniği türkiye")
+        for city in cities[:4]:
+            web_bits.append(f"özel diş kliniği {city}")
     if v["beauty"]:
-        web_bits.append("güzellik merkezi türkiye")
+        for city in cities[:4]:
+            web_bits.append(f"güzellik merkezi {city}")
     if v["education"]:
-        web_bits.append("özel okul türkiye")
+        for city in cities[:3]:
+            web_bits.append(f"özel okul {city}")
     if not web_bits:
-        web_bits = ["diş kliniği istanbul", "güzellik merkezi ankara"]
+        web_bits = [f"diş kliniği {cities[0]}", f"güzellik merkezi {cities[min(1, len(cities)-1)]}"]
 
     return {
-        "web_queries": web_bits[:3],
+        "web_queries": web_bits[:6],
         "maps_queries": maps_queries_for_icp(icp),
         "apollo_titles": ["owner", "manager", "director", "genel müdür"],
         "apollo_industries": apollo_keywords_for_icp(icp),
-        "apollo_locations": ["Turkey"],
+        "apollo_locations": apollo_locations_for_icp(icp),
     }
 
 
@@ -121,7 +128,7 @@ def _plan(state: DiscoveryState) -> DiscoveryState:
         if llm:
             if llm.get("maps_queries"):
                 llm_maps = _normalize_queries(llm["maps_queries"])
-                plan["maps_queries"] = (llm_maps + plan["maps_queries"])[:8]
+                plan["maps_queries"] = (llm_maps + plan["maps_queries"])[:_MAX_MAPS_QUERIES]
             if llm.get("web_queries"):
                 icp = state["icp_description"]
                 llm_web = [
@@ -131,7 +138,7 @@ def _plan(state: DiscoveryState) -> DiscoveryState:
                 ]
                 plan["web_queries"] = _normalize_queries(
                     plan.get("web_queries", []) + llm_web
-                )[:3]
+                )[:6]
             if llm.get("apollo_industries"):
                 plan["apollo_industries"] = apollo_keywords_for_icp(icp)
             if llm.get("apollo_locations"):
@@ -148,10 +155,10 @@ def _plan(state: DiscoveryState) -> DiscoveryState:
         "icp_description": icp,
         "limit": limit,
         "web_queries": plan.get("web_queries", []) or [],
-        "maps_queries": plan.get("maps_queries", [])[:8],
+        "maps_queries": plan.get("maps_queries", [])[:_MAX_MAPS_QUERIES],
         "apollo_titles": plan.get("apollo_titles", []) or [],
         "apollo_industries": plan.get("apollo_industries", []) or apollo_keywords_for_icp(icp),
-        "apollo_locations": plan.get("apollo_locations", []) or ["Turkey"],
+        "apollo_locations": plan.get("apollo_locations", []) or apollo_locations_for_icp(icp),
     }
 
 
@@ -161,14 +168,14 @@ def _discover_web(state: DiscoveryState) -> DiscoveryState:
     icp = state.get("icp_description", "")
     if not queries:
         return {"web_candidates": []}
-    per_source = max(12, limit // 4)
+    per_source = max(20, limit // 5)
     cands: list[LeadCandidate] = []
 
     tasks: dict[str, Callable[[], list[LeadCandidate]]] = {}
     if settings.serpapi_api_key:
         pairs = sector_city_pairs_for_icp(icp)
         tasks["serpapi_web"] = lambda: serpapi.search_web_enriched(
-            pairs, limit=min(per_source * 2, 40)
+            pairs, limit=min(per_source * 2, max(60, limit // 4))
         )
     if settings.tavily_api_key:
         tasks["tavily"] = lambda: tavily_search.discover(queries, limit=per_source)
@@ -196,12 +203,12 @@ def _discover_structured(state: DiscoveryState) -> DiscoveryState:
     icp = state.get("icp_description", "")
     out: list[LeadCandidate] = []
     maps_queries = state.get("maps_queries", []) or maps_queries_for_icp(icp)
-    apollo_limit = min(200, max(25, limit // 2))
-    per_maps = max(12, min(35, limit // max(1, len(maps_queries))))
+    apollo_limit = min(300, max(40, limit // 2))
+    per_maps = max(15, min(30, limit // max(1, len(maps_queries) // 2 or 1)))
 
     def _apollo():
         # Over-fetch: many Apollo rows fail strict ICP (hospitals, universities).
-        fetch_limit = min(200, max(apollo_limit * 3, apollo_limit + 40))
+        fetch_limit = min(300, max(apollo_limit * 3, apollo_limit + 40))
         batch = apollo.search_people(
             titles=state.get("apollo_titles"),
             industries=state.get("apollo_industries"),

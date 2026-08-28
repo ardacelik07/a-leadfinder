@@ -366,8 +366,8 @@
       {% if run_stats %}
       <div class="run-stats">
         Son run{% if last_run_id %} #{{ last_run_id }}{% endif %}:
-        keşif {{ run_stats.get('discovered', '—') }} |
-        yeni {{ run_stats.get('new_leads', '—') }} |
+        keşif {{ run_stats.get('discovered', '—') }}{% if run_stats.get('discovery_limit') %} / {{ run_stats.discovery_limit }}{% endif %} |
+        yeni {{ run_stats.get('new_leads', '—') }}{% if run_stats.get('deduped') %} ({{ run_stats.deduped }} tekrar elendi){% endif %} |
         email {{ run_stats.get('emails_found', '—') }} |
         ort. skor {{ run_stats.get('avg_score', '—') }}
         {% if run_stats.get('groq_fallback') %} · <span style="color:var(--orange)">Groq kural skoru</span>{% endif %}

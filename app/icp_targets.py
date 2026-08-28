@@ -5,7 +5,8 @@ import re
 
 from app.sources.base import LeadCandidate
 
-_CITIES = ["istanbul", "ankara", "izmir", "bursa", "antalya", "adana"]
+_CITIES = ["istanbul", "ankara", "izmir", "bursa", "antalya", "adana", "gaziantep", "konya"]
+_MAX_MAPS_QUERIES = 14
 
 _CLINIC_HINTS = ("klinik", "diş", "dis ", "hastane", "tıp", "tip ", "sağlık", "saglik", "medical", "dental")
 _BEAUTY_HINTS = ("güzellik", "guzellik", "estetik", "salon", "spa", "cilt", "beauty", "kuaför")
@@ -25,34 +26,46 @@ def parse_icp(icp: str) -> dict[str, bool]:
     }
 
 
+def cities_from_icp(icp: str) -> list[str]:
+    """Cities named in ICP first; otherwise all supported TR cities."""
+    t = (icp or "").lower()
+    found = [c for c in _CITIES if c in t]
+    return found if found else list(_CITIES)
+
+
+def _title_city(city: str) -> str:
+    return city.strip().title()
+
+
 def maps_queries_for_icp(icp: str) -> list[str]:
-    """Maps/SerpAPI queries — clinic & beauty first when ICP mentions them."""
+    """Maps/SerpAPI queries — ICP cities + verticals."""
     v = parse_icp(icp)
+    cities = cities_from_icp(icp)
     queries: list[str] = []
 
     if v["clinic"]:
-        for city in _CITIES[:4]:
+        for city in cities:
             queries.append(f"özel diş kliniği {city}")
-            queries.append(f"estetik klinik {city}")
-        queries.append("özel hastane istanbul")
+            queries.append(f"ağız diş sağlığı {city}")
+            if len(queries) < _MAX_MAPS_QUERIES:
+                queries.append(f"estetik diş kliniği {city}")
 
     if v["beauty"]:
-        for city in _CITIES[:4]:
+        for city in cities:
             queries.append(f"güzellik merkezi {city}")
-            queries.append(f"lazer epilasyon merkezi {city}")
+            if len(queries) < _MAX_MAPS_QUERIES:
+                queries.append(f"lazer epilasyon {city}")
 
     if v["education"]:
-        queries.append("özel okul istanbul")
-        queries.append("özel kolej ankara")
+        for city in cities[:4]:
+            queries.append(f"özel okul {city}")
+            queries.append(f"özel kolej {city}")
 
     if not queries:
-        queries = [
-            "diş kliniği istanbul",
-            "güzellik merkezi ankara",
-            "estetik klinik izmir",
-        ]
+        for city in cities[:4]:
+            queries.append(f"diş kliniği {city}")
+            queries.append(f"güzellik merkezi {city}")
 
-    # De-dupe while preserving order
     seen: set[str] = set()
     out: list[str] = []
     for q in queries:
@@ -60,26 +73,35 @@ def maps_queries_for_icp(icp: str) -> list[str]:
         if key not in seen:
             seen.add(key)
             out.append(q)
-    return out[:8]
+    return out[:_MAX_MAPS_QUERIES]
 
 
 def sector_city_pairs_for_icp(icp: str) -> list[tuple[str, str]]:
     """Sector + city pairs for enriched SerpAPI web queries."""
     v = parse_icp(icp)
-    cities = ["Istanbul", "Ankara", "Izmir", "Bursa"]
+    cities = [_title_city(c) for c in cities_from_icp(icp)]
     pairs: list[tuple[str, str]] = []
     if v["clinic"]:
-        for city in cities[:3]:
+        for city in cities:
             pairs.append(("özel diş kliniği", city))
     if v["beauty"]:
-        for city in cities[:3]:
+        for city in cities:
             pairs.append(("güzellik merkezi", city))
     if v["education"]:
-        pairs.append(("özel okul", "Istanbul"))
-        pairs.append(("özel kolej", "Ankara"))
+        for city in cities[:4]:
+            pairs.append(("özel okul", city))
     if not pairs:
-        pairs = [("diş kliniği", "Istanbul"), ("güzellik merkezi", "Ankara")]
-    return pairs[:8]
+        pairs = [("diş kliniği", cities[0]), ("güzellik merkezi", cities[min(1, len(cities) - 1)])]
+    return pairs[:12]
+
+
+def apollo_locations_for_icp(icp: str) -> list[str]:
+    """Narrow Apollo to ICP cities when mentioned."""
+    cities = cities_from_icp(icp)
+    icp_lower = (icp or "").lower()
+    if any(c in icp_lower for c in _CITIES):
+        return [f"{_title_city(c)}, Turkey" for c in cities[:5]]
+    return ["Turkey"]
 
 
 def apollo_keywords_for_icp(icp: str) -> list[str]:

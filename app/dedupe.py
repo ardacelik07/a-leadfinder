@@ -48,15 +48,18 @@ def normalize_company_key(name: str) -> str:
     return re.sub(r"[^\w\s]", "", n).strip()
 
 
-def load_global_dedupe_index() -> dict[str, set[str]]:
-    """Load keys from ALL campaigns."""
+def load_dedupe_index(campaign_id: int | None = None) -> dict[str, set[str]]:
+    """Load dedupe keys. Default: same campaign only (more new leads per run)."""
     emails: set[str] = set()
     sites: set[str] = set()
     phones: set[str] = set()
     companies: list[str] = []
 
     with session_scope() as s:
-        for lead in s.scalars(select(Lead)).all():
+        q = select(Lead)
+        if campaign_id is not None:
+            q = q.where(Lead.campaign_id == campaign_id)
+        for lead in s.scalars(q).all():
             em = (lead.email or "").strip().lower()
             if em:
                 for part in em.split(","):
@@ -83,6 +86,11 @@ def load_global_dedupe_index() -> dict[str, set[str]]:
         "phones": phones,
         "companies": companies,
     }
+
+
+def load_global_dedupe_index() -> dict[str, set[str]]:
+    """All campaigns — use when cross-campaign dedupe is required."""
+    return load_dedupe_index(campaign_id=None)
 
 
 def is_global_duplicate(cand: LeadCandidate, index: dict[str, set | list]) -> bool:

@@ -39,9 +39,9 @@ class Settings(BaseSettings):
     # Lead qualification: minimum ICP score required to enter outreach
     min_score_to_send: float = 60.0
     # AI research: max leads per pipeline run (Groq + optional Firecrawl scrape)
-    max_research_per_run: int = 40
+    max_research_per_run: int = 80
     # Max candidates discovered per run (panel + CLI)
-    discovery_run_limit: int = 100
+    discovery_run_limit: int = 250
     # Final score = icp_weight * ICP fit + signal_weight * intent_score from research
     score_icp_weight: float = 0.55
     score_signal_weight: float = 0.45
@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     # App
     database_url: str = "sqlite:///./leadagent.db"
     require_approval: bool = True
-    daily_discovery_limit: int = 100
+    daily_discovery_limit: int = 250
     daily_send_limit: int = 50
 
     # Sender identity
